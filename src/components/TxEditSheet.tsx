@@ -120,7 +120,7 @@ export const TxEditSheet: React.FC<TxEditSheetProps> = ({
 
   return (
     <SheetBackdrop onClose={onClose}>
-      {/* Calm GPay-style Top Receipt Header */}
+      {/* Calm Top Receipt Header */}
       <div className="px-5 pt-1 pb-3.5 border-b border-[var(--border)] flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div

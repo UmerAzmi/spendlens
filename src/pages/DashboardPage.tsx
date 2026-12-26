@@ -112,7 +112,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     return { expense, income, lent, repaid, selfOut, review };
   }, [scoped]);
 
-  // GPay-style quick top people row
+  // Quick top people row
   const topPeople = useMemo(() => {
     const map = new Map<string, { name: string; count: number; total: number }>();
     for (const t of scoped) {
@@ -179,7 +179,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   if (transactions.length === 0) {
     const previewRows = [
-      { name: 'Corner Bakery', meta: 'RuPay CC • GPay + Card PDF', amt: '-₹180', cls: 'text-[var(--ink)]', badge: 'Matched', bCls: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
+      { name: 'Corner Bakery', meta: 'RuPay CC • UPI App + Card PDF', amt: '-₹180', cls: 'text-[var(--ink)]', badge: 'Matched', bCls: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
       { name: 'Online Store', meta: 'Credit Card • Direct Online', amt: '-₹1,299', cls: 'text-[var(--ink)]', badge: 'For Friend', bCls: 'bg-teal-500/12 text-teal-700 dark:text-teal-300' },
       { name: 'Acme Corp', meta: 'SBI PDF • NEFT Credit', amt: '+₹42,000', cls: 'text-emerald-600 dark:text-emerald-400', badge: 'Income', bCls: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
       { name: 'Card Bill Payment', meta: 'SBI PDF -> Credit Card', amt: '-₹6,450', cls: 'text-[var(--ink-secondary)]', badge: 'Self', bCls: 'bg-slate-500/12 text-slate-700 dark:text-slate-300' },
@@ -332,7 +332,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* Crisp 3-Column Feature Strip */}
         <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-3 mt-10 pt-8 border-t border-[var(--border)]">
           {[
-            { title: 'Smart Multi-Source Matching', body: 'Matches cryptic bank lines to real GPay and super.money names, and keeps direct online card spends intact.' },
+            { title: 'Smart Multi-Source Matching', body: 'Matches cryptic bank lines to real names from your UPI apps, and keeps direct online card spends intact.' },
             { title: 'People, Lent & Paid For', body: 'Merge duplicate name spellings, compare suggested pairs before combining, and track payments made for others.' },
             { title: 'Portable Encrypted Privacy', body: 'Save and resume sessions as local JSON files, or export clean Excel, CSV, and offline HTML snapshots.' },
           ].map((feat) => (

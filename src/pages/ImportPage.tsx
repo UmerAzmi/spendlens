@@ -61,13 +61,13 @@ interface ImportPageProps {
 }
 
 const SOURCE_OPTIONS: SelectOption<'' | SourceType>[] = [
-  { value: '', label: 'Auto-Detect (Recommended)', description: 'Detects banks, credit cards, GPay, and super.money automatically', Icon: Sparkles },
+  { value: '', label: 'Auto-Detect (Recommended)', description: 'Detects banks, credit cards, and UPI app statements automatically', Icon: Sparkles },
   { value: 'credit_card', label: 'Credit Card Statement (PDF)', description: 'Monthly bills (SuperCard, Utkarsh, HDFC, ICICI, Axis, etc.)', Icon: CreditCard },
   { value: 'bank', label: 'Any Bank Statement (PDF / CSV / Excel)', description: 'SBI, HDFC, ICICI, Axis, Kotak, PNB, BoB, Canara and more', Icon: Landmark },
   { value: 'sbi', label: 'SBI Format (PDF)', description: 'Explicit override for SBI YONO PDF layout', Icon: Landmark },
   { value: 'gpay', label: 'Google Pay (PDF)', description: 'Transaction statement exported from GPay', Icon: Landmark },
   { value: 'supermoney', label: 'super.money (PDF)', description: 'Multi-account UPI receipt history from super.money', Icon: Landmark },
-  { value: 'generic', label: 'Other Bank / Card (Column Mapper)', description: 'Pick columns manually for any CSV, Excel, or PDF', Icon: Landmark },
+  { value: 'generic', label: 'Other Bank / Card / UPI (Column Mapper)', description: 'Pick columns manually for any bank, card, or UPI app export', Icon: Landmark },
 ];
 
 export const ImportPage: React.FC<ImportPageProps> = ({

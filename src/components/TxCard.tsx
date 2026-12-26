@@ -43,7 +43,7 @@ function avatarTone(name: string): string {
 }
 
 /**
- * Calm, GPay-inspired transaction row.
+ * Calm transaction row.
  * Clean avatar, clear name, subtle single meta line, crisp amount.
  */
 export const TxCard: React.FC<TxCardProps> = ({ tx, onClick, compact = false }) => {
@@ -63,7 +63,7 @@ export const TxCard: React.FC<TxCardProps> = ({ tx, onClick, compact = false }) 
       onClick={() => onClick(tx)}
       className="w-full text-left px-3.5 py-3 flex items-center gap-3 rounded-2xl hover:bg-[var(--surface-muted)]/60 active:bg-[var(--surface-muted)] transition-colors cursor-pointer"
     >
-      {/* Circular GPay-style Avatar */}
+      {/* Circular Avatar */}
       <div className="relative shrink-0">
         <div
           className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold ${avatarTone(
