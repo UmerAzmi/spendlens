@@ -31,37 +31,37 @@ export const PdfPreviewCard: React.FC<PdfPreviewCardProps> = ({ snippets }) => {
 
           {/* Format-specific table slice */}
           {sn.format === 'bank_table' || sn.format === 'generic_row' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[10.5px] border-collapse">
+            <div className="overflow-x-auto touch-pan-x">
+              <table className="w-full text-[10px] border-collapse">
                 <thead>
                   <tr className="bg-slate-800 text-white text-left">
-                    <th className="px-2 py-1 font-semibold whitespace-nowrap">Date</th>
-                    <th className="px-2 py-1 font-semibold">Details</th>
-                    <th className="px-2 py-1 font-semibold text-right whitespace-nowrap">Debit</th>
-                    <th className="px-2 py-1 font-semibold text-right whitespace-nowrap">Credit</th>
+                    <th className="px-1.5 py-1 font-semibold whitespace-nowrap">Date</th>
+                    <th className="px-1.5 py-1 font-semibold">Details</th>
+                    <th className="px-1.5 py-1 font-semibold text-right whitespace-nowrap">Debit</th>
+                    <th className="px-1.5 py-1 font-semibold text-right whitespace-nowrap">Credit</th>
                     {sn.balanceText && (
-                      <th className="px-2 py-1 font-semibold text-right whitespace-nowrap">Balance</th>
+                      <th className="px-1.5 py-1 font-semibold text-right whitespace-nowrap">Bal</th>
                     )}
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="align-top">
-                    <td className="px-2 py-2 whitespace-nowrap font-mono border-r border-slate-200 text-slate-700">
+                    <td className="px-1.5 py-2 whitespace-nowrap font-mono border-r border-slate-200 text-slate-700">
                       {sn.dateText}
                     </td>
-                    <td className="px-2 py-2 font-mono text-[10px] leading-snug border-r border-slate-200 text-slate-800 min-w-[140px]">
+                    <td className="px-1.5 py-2 font-mono text-[9.5px] leading-snug border-r border-slate-200 text-slate-800 min-w-[120px] break-words">
                       {sn.lines.map((line, i) => (
                         <div key={i}>{line}</div>
                       ))}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono whitespace-nowrap border-r border-slate-200 text-rose-700 font-semibold">
+                    <td className="px-1.5 py-2 text-right font-mono whitespace-nowrap border-r border-slate-200 text-rose-700 font-semibold">
                       {sn.debitText || '-'}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono whitespace-nowrap border-r border-slate-200 text-emerald-700 font-semibold">
+                    <td className="px-1.5 py-2 text-right font-mono whitespace-nowrap border-r border-slate-200 text-emerald-700 font-semibold">
                       {sn.creditText || '-'}
                     </td>
                     {sn.balanceText && (
-                      <td className="px-2 py-2 text-right font-mono whitespace-nowrap text-slate-800">
+                      <td className="px-1.5 py-2 text-right font-mono whitespace-nowrap text-slate-800">
                         {sn.balanceText}
                       </td>
                     )}
@@ -144,15 +144,21 @@ export const PdfPreviewCard: React.FC<PdfPreviewCardProps> = ({ snippets }) => {
               </table>
             </div>
           ) : (
-            <div className="px-3 py-2.5 flex items-start justify-between gap-3 text-[10.5px]">
-              <div className="text-slate-600 whitespace-nowrap font-mono">{sn.dateText}</div>
-              <div className="flex-1 min-w-0 font-mono text-[10px] leading-snug text-slate-800">
+            <div className="px-3 py-2.5 flex items-start justify-between gap-2.5 text-[10.5px]">
+              <div className="text-slate-600 whitespace-nowrap font-mono text-[9.5px] pt-0.5">{sn.dateText}</div>
+              <div className="flex-1 min-w-0 font-mono text-[10px] leading-relaxed text-slate-800 break-words">
                 {sn.lines.map((line, i) => (
-                  <div key={i}>{line}</div>
+                  <div key={i} className={i === 0 ? 'font-bold text-slate-900' : 'text-slate-600'}>
+                    {line}
+                  </div>
                 ))}
               </div>
-              <div className="font-mono font-bold whitespace-nowrap text-slate-900">
-                {sn.debitText || sn.creditText}
+              <div
+                className={`font-mono font-bold whitespace-nowrap pt-0.5 ${
+                  sn.creditText ? 'text-emerald-700' : 'text-slate-900'
+                }`}
+              >
+                {sn.creditText ? `+${sn.creditText}` : sn.debitText}
               </div>
             </div>
           )}

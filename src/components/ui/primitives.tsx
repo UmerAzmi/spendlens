@@ -235,8 +235,10 @@ export const Switch: React.FC<{
     aria-checked={checked}
     aria-label={label}
     onClick={() => onChange(!checked)}
-    className={`relative w-10 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
-      checked ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-[var(--border-strong)]'
+    className={`relative w-10 h-6 rounded-full transition-colors cursor-pointer shrink-0 border ${
+      checked
+        ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500'
+        : 'bg-slate-300 dark:bg-slate-700 border-slate-300 dark:border-slate-600'
     }`}
   >
     <motion.span

@@ -36,6 +36,76 @@ interface GpayBlock {
   amount?: number;
 }
 
+/**
+ * Returns true if a string is merely the user's own bank account label
+ * (e.g. "State Bank of India 1234", "HDFC Bank XX99", "Axis Bank") rather than a real person/shop.
+ */
+export function isOwnBankAccountLabel(name?: string): boolean {
+  const s = (name || '').trim().toLowerCase();
+  if (!s) return true;
+  return /^(?:state\s+bank\s+of\s+india|sbi|axis\s+bank|hdfc\s+bank|icici\s+bank|kotak(?:\s+mahindra)?\s+bank|punjab\s+national\s+bank|pnb|bank\s+of\s+baroda|bob|canara\s+bank|union\s+bank|idfc\s+first\s+bank|indusind\s+bank|yes\s+bank|federal\s+bank|bank\s+of\s+india|utkarsh\s+small\s+finance\s+bank|bank\s+account)(?:\s+(?:xx|\*+)?\d{0,6})?(?:\s*\|.*)?$/i.test(
+    s
+  );
+}
+
+/**
+ * Extracts counterparty name, true credit/debit direction, and account text from a GPay statement row.
+ * Exported so the reconciler can auto-heal older saved sessions without requiring re-import.
+ *
+ * CRITICAL ORDER:
+ * Incoming credits in GPay read: "Received from <Sender> ... Paid to <User's Own Bank Account XXXX>".
+ * Checking `receivedFrom` BEFORE `paidTo` guarantees the user's own receiving bank name never overwrites the sender!
+ */
+export function extractGpayPartyAndAccount(rawText: string): {
+  direction: 'debit' | 'credit';
+  rawName: string;
+  accountRaw?: string;
+  matchedPattern: boolean;
+} {
+  const flatText = (rawText || '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
+
+  const receivedFrom = flatText.match(
+    /(?:Received|Refund|Cashback)\s+from\s+(.+?)(?=\s+UPI\s+reference\s+number|\s+Received\s+in|\s+Credited\s+to|\s+Paid\s+to|\s+Paid\s+by|\s+Sent\s+from|$)/i
+  );
+  const selfTx = flatText.match(
+    /Self\s+transfer\s+(?:to|from)\s+(.+?)(?=\s+UPI\s+reference\s+number|\s+Paid\s+by|\s+Paid\s+to|$)/i
+  );
+  const paidTo = flatText.match(
+    /Paid\s+to\s+(.+?)(?=\s+UPI\s+reference\s+number|\s+Paid\s+by|\s+Sent\s+from|\s+Debited\s+from|$)/i
+  );
+
+  let direction: 'debit' | 'credit' = 'debit';
+  let rawName = 'Unknown';
+  let matchedPattern = true;
+
+  if (receivedFrom) {
+    direction = 'credit';
+    rawName = cleanDisplayName(receivedFrom[1]);
+  } else if (selfTx) {
+    direction = 'debit';
+    rawName = cleanDisplayName(`Self transfer - ${selfTx[1]}`);
+  } else if (paidTo) {
+    direction = 'debit';
+    rawName = cleanDisplayName(paidTo[1]);
+  } else {
+    matchedPattern = false;
+    rawName = cleanDisplayName(flatText.split(/UPI\s+reference\s+number/i)[0] || 'GPay Transaction');
+  }
+
+  // Never allow leaked account header line ("<Bank> XXXX <phone>, <email>") as payee/sender name
+  if (/\S+@\S+/.test(rawName) && /\d{8,}/.test(rawName)) {
+    rawName = rawName.replace(/\s*\+?\d{8,12},?\s*\S+@\S+.*$/i, '').trim() || 'Self Transfer';
+  }
+
+  const acctMatch =
+    direction === 'credit'
+      ? flatText.match(/(?:Paid\s+to|Received\s+in|Credited\s+to|Deposited\s+to|Paid\s+by|Sent\s+from)\s+(.+)$/i)
+      : flatText.match(/(?:Paid\s+by|Sent\s+from|Debited\s+from|Received\s+in|Credited\s+to)\s+(.+)$/i);
+  const accountRaw = acctMatch ? acctMatch[1].trim() : undefined;
+
+  return { direction, rawName, accountRaw, matchedPattern };
+}
+
 export function parseGpayPdf(rows: PdfRow[], fileName: string): {
   transactions: RawTransaction[];
   skippedFailed: number;
@@ -119,36 +189,11 @@ export function parseGpayPdf(rows: PdfRow[], fileName: string): {
       if (!/upi\s+reference\s+number/i.test(flatText)) continue;
     }
 
-    let direction: 'debit' | 'credit' = 'debit';
-    let rawName = 'Unknown';
-
-    const paidTo = flatText.match(/Paid\s+to\s+(.+?)(?=\s+UPI\s+reference\s+number|\s+Paid\s+by|\s+Sent\s+from|$)/i);
-    const receivedFrom = flatText.match(/(?:Received|Refund|Cashback)\s+from\s+(.+?)(?=\s+UPI\s+reference\s+number|\s+Received\s+in|\s+Paid\s+to|$)/i);
-    const selfTx = flatText.match(/Self\s+transfer\s+(?:to|from)\s+(.+?)(?=\s+UPI\s+reference\s+number|$)/i);
-
-    if (paidTo) {
-      direction = 'debit';
-      rawName = cleanDisplayName(paidTo[1]);
-    } else if (receivedFrom) {
-      direction = 'credit';
-      rawName = cleanDisplayName(receivedFrom[1]);
-    } else if (selfTx) {
-      direction = 'debit';
-      rawName = cleanDisplayName(`Self transfer - ${selfTx[1]}`);
-    } else {
-      rawName = cleanDisplayName(b.lines[0] || 'GPay Transaction');
-    }
-
-    // Never allow leaked account header line ("State Bank of India XXXX <phone>, <email>") as payee name
-    if (/\S+@\S+/.test(rawName) && /\d{8,}/.test(rawName)) {
-      rawName = rawName.replace(/\s*\+?\d{8,12},?\s*\S+@\S+.*$/i, '').trim() || 'Self Transfer';
-    }
-
+    const parsed = extractGpayPartyAndAccount(flatText);
+    const direction = parsed.direction;
+    const rawName = parsed.rawName;
     const utr = extractUTR(flatText);
-
-    // Extract "Paid by State Bank of India XXXX" or "Paid by Utkarsh Small Finance Bank XX25 | RuPay credit card"
-    const acctMatch = flatText.match(/(?:Paid\s+by|Received\s+in|Sent\s+from|Debited\s+from|Credited\s+to)\s+(.+)$/i);
-    const accountRaw = acctMatch ? acctMatch[1].trim() : undefined;
+    const accountRaw = parsed.accountRaw;
     const accountKey = normalizeAccountKey(accountRaw, 'SBI');
 
     const idSeed = `gpay|${b.date}|${b.time || ''}|${direction}|${b.amount.toFixed(2)}|${utr || rawName}|${accountKey}`;

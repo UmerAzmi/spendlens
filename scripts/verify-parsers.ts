@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseSbiPdf } from '../src/lib/parsers/sbiParser';
-import { parseGpayPdf } from '../src/lib/parsers/gpayParser';
+import { extractGpayPartyAndAccount, isOwnBankAccountLabel, parseGpayPdf } from '../src/lib/parsers/gpayParser';
 import { parseSupermoneyPdf } from '../src/lib/parsers/supermoneyParser';
 import { parseCreditCardPdf } from '../src/lib/parsers/creditCardParser';
 import { applyGenericMapping } from '../src/lib/parsers/genericParser';
@@ -542,3 +542,102 @@ assert.ok(
   'Expected suggested merge between paidFor name and fuller direct person name'
 );
 console.log('   OK: All v1.7.0 verification checks passed!');
+
+console.log('11) Testing v1.9.0 CRITICAL GPay incoming credit naming (Received from vs Paid to <own bank>)...');
+// Live parser test: incoming credit where GPay writes "Received from <Sender> ... Paid to <Own Bank XXXX>"
+const gpayCreditRows: PdfRow[] = [
+  row(4, 40, [[20, 'Date & time'], [140, 'Transaction details'], [490, 'Amount']]),
+  row(4, 80, [[20, '18 Sep, 2026'], [140, 'Received from Sample Sender One'], [490, '₹100']]),
+  row(4, 92, [[20, '04:40 PM'], [140, 'UPI reference number: 600000000111']]),
+  row(4, 104, [[140, 'Paid to State Bank of India 1234']]),
+  row(4, 130, [[20, '08 Sep, 2026'], [140, 'Received from Sample Sender Two'], [490, '₹1,200']]),
+  row(4, 142, [[20, '02:02 PM'], [140, 'UPI reference number: 600000000222']]),
+  row(4, 154, [[140, 'Paid to State Bank of India 1234']]),
+  row(4, 180, [[20, '10 Sep, 2026'], [140, 'Refund from Example Store'], [490, '₹499']]),
+  row(4, 192, [[20, '11:00 AM'], [140, 'UPI reference number: 600000000333']]),
+  row(4, 204, [[140, 'Paid to HDFC Bank 5678']]),
+  row(4, 230, [[20, '11 Sep, 2026'], [140, 'Paid to Corner Shop'], [490, '₹60']]),
+  row(4, 242, [[20, '09:15 AM'], [140, 'UPI reference number: 600000000444']]),
+  row(4, 254, [[140, 'Paid by State Bank of India 1234']]),
+];
+const gpayCrParsed = parseGpayPdf(gpayCreditRows, 'gpay_credits.pdf');
+assert.equal(gpayCrParsed.transactions.length, 4);
+assert.equal(gpayCrParsed.transactions[0].direction, 'credit');
+assert.equal(gpayCrParsed.transactions[0].rawName, 'Sample Sender One', `Must extract sender, not own bank! Got: ${gpayCrParsed.transactions[0].rawName}`);
+assert.equal(gpayCrParsed.transactions[0].accountKey, 'SBI');
+assert.equal(gpayCrParsed.transactions[1].direction, 'credit');
+assert.equal(gpayCrParsed.transactions[1].rawName, 'Sample Sender Two');
+assert.equal(gpayCrParsed.transactions[2].direction, 'credit');
+assert.equal(gpayCrParsed.transactions[2].rawName, 'Example Store');
+assert.equal(gpayCrParsed.transactions[2].accountKey, 'HDFC');
+assert.equal(gpayCrParsed.transactions[3].direction, 'debit');
+assert.equal(gpayCrParsed.transactions[3].rawName, 'Corner Shop');
+
+assert.equal(isOwnBankAccountLabel('State Bank of India 1234'), true);
+assert.equal(isOwnBankAccountLabel('Utkarsh SuperCard Repayment'), false);
+assert.equal(isOwnBankAccountLabel('Sample Sender One'), false);
+
+// Legacy saved session auto-heal test: old raw row had rawName='State Bank of India 1234' & direction='debit'
+const staleGpayCredit = [
+  {
+    id: 'old_gp_cr',
+    source: 'gpay' as const,
+    sourceFile: 'old_gp.pdf',
+    date: '2026-09-18',
+    time: '16:40',
+    direction: 'debit' as const,
+    amount: 100,
+    utr: '600000000111',
+    rawName: 'State Bank of India 1234',
+    rawDetails: 'Received from Sample Sender One | UPI reference number: 600000000111 | Paid to State Bank of India 1234',
+    accountRaw: 'State Bank of India 1234',
+    accountKey: 'SBI',
+    status: 'SUCCESS' as const,
+    orderIndex: 1,
+  },
+  {
+    id: 'bank_cr_1',
+    source: 'sbi' as const,
+    sourceFile: 'sbi.pdf',
+    date: '2026-09-18',
+    direction: 'credit' as const,
+    amount: 100,
+    balance: 10100,
+    utr: '600000000111',
+    rawName: 'Sample Sender',
+    rawDetails: 'DEP TFR UPI/CR/600000000111/SAMPLE SENDER/SBIN/sample/UPI',
+    accountKey: 'SBI',
+    status: 'SUCCESS' as const,
+    orderIndex: 1,
+  },
+];
+const healedGpRec = reconcileTransactions({
+  rawTransactions: staleGpayCredit,
+  existingTransactions: [
+    {
+      ...healedRec.transactions[0],
+      id: 'tx_prev',
+      date: '2026-09-18',
+      direction: 'credit',
+      amount: 100,
+      utr: '600000000111',
+      accountKey: 'SBI',
+      displayName: 'State Bank of India 1234',
+      tag: 'repaid',
+      note: 'Paid back cash',
+      userEdited: true,
+      userEditedName: false,
+    },
+  ],
+  personGroups: [],
+  autoTagRules: [],
+  accountLabels: { SBI: 'SBI' },
+  myNames: [],
+});
+assert.equal(healedGpRec.transactions.length, 1);
+assert.equal(healedGpRec.transactions[0].displayName, 'Sample Sender One', 'Legacy GPay credit must auto-heal to actual sender');
+assert.equal(healedGpRec.transactions[0].direction, 'credit');
+assert.equal(healedGpRec.transactions[0].tag, 'repaid', 'Manual tag must survive healing');
+assert.equal(healedGpRec.transactions[0].note, 'Paid back cash', 'Manual note must survive healing');
+assert.equal(extractGpayPartyAndAccount('Received from Test Person UPI reference number: 600000000555 Paid to Axis Bank 9999').rawName, 'Test Person');
+console.log('   OK: All v1.9.0 GPay incoming credit naming & auto-heal checks passed!');

@@ -8,6 +8,7 @@ import type {
   Transaction,
 } from '../types';
 import { extractSbiNameAndUtr, isAtmWithdrawalText, verifyDirectionsWithRunningBalance } from './parsers/sbiParser';
+import { extractGpayPartyAndAccount, isOwnBankAccountLabel } from './parsers/gpayParser';
 import {
   cleanDisplayName,
   dayDiff,
@@ -370,7 +371,20 @@ export function reconcileTransactions(input: ReconcileInput): ReconcileOutput {
     bankRows.push(...checked.transactions);
   }
   const creditCardRows = dedupedRaw.filter((r) => r.source === 'credit_card');
-  const gpayRows = dedupedRaw.filter((r) => r.source === 'gpay');
+  // Auto-heal older saved GPay rows (where "Paid to <own bank>" shadowed "Received from <sender>")
+  const gpayRows = dedupedRaw
+    .filter((r) => r.source === 'gpay')
+    .map((g) => {
+      if (!g.rawDetails) return g;
+      const reparsed = extractGpayPartyAndAccount(g.rawDetails);
+      if (!reparsed.matchedPattern) return g;
+      return {
+        ...g,
+        direction: reparsed.direction,
+        rawName: reparsed.rawName,
+        accountRaw: reparsed.accountRaw || g.accountRaw,
+      };
+    });
   const smRows = dedupedRaw.filter((r) => r.source === 'supermoney');
 
   const usedGpay = new Set<string>();
@@ -651,6 +665,10 @@ export function reconcileTransactions(input: ReconcileInput): ReconcileOutput {
       if (/\S+@\S+/.test(cleanGpayName) && /\d{8,}/.test(cleanGpayName)) {
         cleanGpayName = cleanGpayName.replace(/\s*\+?\d{8,12},?\s*\S+@\S+.*$/i, '').trim() || 'Self Transfer';
       }
+      // Never let a user's own bank account label overwrite a real bank narration counterparty name
+      if (isOwnBankAccountLabel(cleanGpayName) && !isOwnBankAccountLabel(bankDisplayName)) {
+        cleanGpayName = bankDisplayName;
+      }
       bestName = cleanGpayName;
       appSource = 'gpay';
       time = matchedGpay.time;
@@ -779,7 +797,12 @@ export function reconcileTransactions(input: ReconcileInput): ReconcileOutput {
       matchedGpay && matchedSm ? 'both' : matchedGpay ? 'gpay' : matchedSm ? 'supermoney' : 'bank';
 
     let bestName = cc.rawName;
-    if (matchedGpay?.rawName && matchedGpay.rawName.length > bestName.length && !/\S+@\S+/.test(matchedGpay.rawName)) {
+    if (
+      matchedGpay?.rawName &&
+      matchedGpay.rawName.length > bestName.length &&
+      !/\S+@\S+/.test(matchedGpay.rawName) &&
+      !isOwnBankAccountLabel(matchedGpay.rawName)
+    ) {
       bestName = matchedGpay.rawName;
     } else if (matchedSm?.rawName && matchedSm.rawName.length > bestName.length) {
       bestName = matchedSm.rawName;
