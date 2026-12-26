@@ -1,0 +1,155 @@
+import React from 'react';
+import { X, Unlink, UserCheck } from 'lucide-react';
+import type { PersonGroup, Transaction } from '../types';
+import { formatINR } from '../lib/utils';
+import { TxCard } from './TxCard';
+import { SheetBackdrop } from './ui/primitives';
+
+interface PersonDetailSheetProps {
+  displayName: string;
+  transactions: Transaction[];
+  paidForCount?: number;
+  personGroup?: PersonGroup;
+  onClose: () => void;
+  onEditTx: (tx: Transaction) => void;
+  onUnmergeAlias: (groupId: string, alias: string) => void;
+  onSplitGroup: (groupId: string) => void;
+  onToggleSelf: (displayName: string, aliases: string[], currentlySelf: boolean) => void;
+}
+
+export const PersonDetailSheet: React.FC<PersonDetailSheetProps> = ({
+  displayName,
+  transactions,
+  paidForCount = 0,
+  personGroup,
+  onClose,
+  onEditTx,
+  onUnmergeAlias,
+  onSplitGroup,
+  onToggleSelf,
+}) => {
+  const sent = transactions.filter((t) => t.direction === 'debit').reduce((s, t) => s + t.amount, 0);
+  const received = transactions.filter((t) => t.direction === 'credit').reduce((s, t) => s + t.amount, 0);
+  const lent = transactions.filter((t) => t.tag === 'lent').reduce((s, t) => s + t.amount, 0);
+  const repaid = transactions.filter((t) => t.tag === 'repaid').reduce((s, t) => s + t.amount, 0);
+  const selfCount = transactions.filter((t) => t.tag === 'self').length;
+  const isSelf = Boolean(personGroup?.isSelf) || (transactions.length > 0 && selfCount === transactions.length);
+
+  const uniqueAliases = personGroup
+    ? personGroup.aliases
+    : Array.from(new Set(transactions.map((t) => t.canonicalRawName)));
+
+  return (
+    <SheetBackdrop onClose={onClose}>
+      <div className="px-5 pt-2 pb-3 border-b border-[var(--border)] flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-extrabold text-[var(--ink)] truncate">{displayName}</h2>
+            {isSelf && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/15 text-slate-700 dark:text-slate-200 border border-slate-500/30">
+                Self
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+            {transactions.length} {transactions.length === 1 ? 'transaction' : 'transactions'}
+            {paidForCount > 0 ? ` • includes ${paidForCount} paid for` : ''}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-2 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)] cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="p-4 overflow-y-auto space-y-4 flex-1">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="surface-muted rounded-2xl p-3">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Total Sent</div>
+            <div className="text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums mt-0.5">
+              {formatINR(sent)}
+            </div>
+          </div>
+          <div className="surface-muted rounded-2xl p-3">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Total Received</div>
+            <div className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+              {formatINR(received)}
+            </div>
+          </div>
+          {(lent > 0 || repaid > 0) && (
+            <div className="rounded-2xl p-3 col-span-2 sm:col-span-1 bg-amber-500/10 border border-amber-500/30">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Lent Balance</div>
+              <div className="text-base font-extrabold text-amber-700 dark:text-amber-300 tabular-nums mt-0.5">
+                {formatINR(lent - repaid)}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onToggleSelf(displayName, uniqueAliases, isSelf)}
+          className={`w-full py-2.5 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+            isSelf
+              ? 'bg-[var(--accent-soft)] border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+              : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--ink-secondary)] hover:border-emerald-500/40'
+          }`}
+        >
+          <UserCheck className="w-4 h-4" />
+          {isSelf
+            ? 'Marked as My Own Account (Self), tap to undo'
+            : 'Mark as My Own Name (Auto-tag Self Transfers)'}
+        </button>
+
+        {personGroup && personGroup.aliases.length > 0 && (
+          <div className="surface-muted rounded-2xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-bold text-[var(--ink)]">
+                Merged Names ({personGroup.aliases.length})
+              </div>
+              {personGroup.aliases.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onSplitGroup(personGroup.id)}
+                  className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1 cursor-pointer"
+                >
+                  <Unlink className="w-3 h-3" />
+                  Split All
+                </button>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              {personGroup.aliases.map((alias) => (
+                <div
+                  key={alias}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                >
+                  <span className="text-xs text-[var(--ink-secondary)] truncate">{alias}</span>
+                  <button
+                    type="button"
+                    onClick={() => onUnmergeAlias(personGroup.id, alias)}
+                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 hover:bg-rose-500/20 shrink-0 cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <div className="text-[11px] font-bold text-[var(--ink-muted)] uppercase tracking-wider px-0.5">
+            Transactions
+          </div>
+          {transactions.map((tx) => (
+            <TxCard key={tx.id} tx={tx} onClick={onEditTx} compact />
+          ))}
+        </div>
+      </div>
+    </SheetBackdrop>
+  );
+};
