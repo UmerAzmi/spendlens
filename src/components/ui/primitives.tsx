@@ -208,6 +208,8 @@ export const SheetBackdrop: React.FC<{
       exit={{ y: align === 'center' ? 24 : '100%', opacity: 0.5, scale: align === 'center' ? 0.97 : 1 }}
       transition={{ type: 'spring', stiffness: 380, damping: 34 }}
       onClick={(e) => e.stopPropagation()}
+      role="dialog"
+      aria-modal="true"
       className={`w-full ${maxWidth} max-h-[92vh] bg-[var(--surface)] border border-[var(--border-strong)] shadow-2xl flex flex-col safe-bottom ${
         align === 'center' ? 'rounded-t-3xl sm:rounded-3xl' : 'rounded-t-3xl border-b-0'
       }`}

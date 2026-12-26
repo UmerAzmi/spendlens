@@ -145,9 +145,9 @@ export const TxEditSheet: React.FC<TxEditSheetProps> = ({
   return (
     <SheetBackdrop onClose={onClose} maxWidth="max-w-lg" align="center">
       {/* Cohesive Hero Receipt Header */}
-      <div className="px-5 pt-2 pb-4 border-b border-[var(--border)] space-y-3">
+      <div className="px-5 pt-4 sm:pt-6 pb-4 border-b border-[var(--border)] space-y-3.5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex items-center gap-4 min-w-0">
             <div
               className={`w-12 h-12 rounded-2xl flex items-center justify-center text-sm font-extrabold shrink-0 border ${
                 isDebit

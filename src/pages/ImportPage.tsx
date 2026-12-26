@@ -608,7 +608,7 @@ export const ImportPage: React.FC<ImportPageProps> = ({
       </div>
 
       <div className="text-center text-[10.5px] text-[var(--ink-muted)] pb-2">
-        SpendLens v1.9.0 (Isolated Local Build)
+        SpendLens v1.9.1 (Isolated Local Build)
       </div>
 
       {activeFailedFile && (

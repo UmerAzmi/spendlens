@@ -609,6 +609,7 @@ export function App() {
       }
       // Run reconciliation on loaded rawTransactions so older v1.1 sessions get cleaned SBI names automatically!
       const merged = { ...createEmptySession(), ...parsed };
+      let loadedCount = merged.transactions.length;
       if (merged.rawTransactions.length > 0) {
         const rec = reconcileTransactions({
           rawTransactions: merged.rawTransactions,
@@ -618,6 +619,7 @@ export function App() {
           accountLabels: merged.accountLabels,
           myNames: merged.myNames,
         });
+        loadedCount = rec.transactions.length;
         setSession({
           ...merged,
           rawTransactions: rec.rawTransactions,
@@ -629,7 +631,7 @@ export function App() {
         setSession(merged);
       }
       setTab('home');
-      showToast(`Loaded session (${merged.transactions.length} tx)`, 'success');
+      showToast(`Loaded session (${loadedCount} tx)`, 'success');
     } catch {
       showToast('Could not read session file.', 'error');
     }
