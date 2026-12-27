@@ -183,6 +183,82 @@ export const ToastBanner: React.FC<{
   </AnimatePresence>
 );
 
+let activeSheetLocks = 0;
+let lockedScrollY = 0;
+let savedScrollStyles: {
+  htmlOverflow: string;
+  htmlOverscroll: string;
+  bodyOverflow: string;
+  bodyOverscroll: string;
+  bodyPosition: string;
+  bodyTop: string;
+  bodyLeft: string;
+  bodyRight: string;
+  bodyWidth: string;
+  bodyPaddingRight: string;
+} | null = null;
+
+/**
+ * Reference-counted scroll lock so opening any sheet/modal (even nested sheets)
+ * freezes the background list at its exact pixel position on Android WebView, iOS, and desktop.
+ */
+function useBodyScrollLock() {
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+
+    if (activeSheetLocks === 0) {
+      lockedScrollY = window.scrollY || html.scrollTop || body.scrollTop || 0;
+      const scrollbarWidth = Math.max(0, window.innerWidth - html.clientWidth);
+      savedScrollStyles = {
+        htmlOverflow: html.style.overflow,
+        htmlOverscroll: html.style.overscrollBehavior,
+        bodyOverflow: body.style.overflow,
+        bodyOverscroll: body.style.overscrollBehavior,
+        bodyPosition: body.style.position,
+        bodyTop: body.style.top,
+        bodyLeft: body.style.left,
+        bodyRight: body.style.right,
+        bodyWidth: body.style.width,
+        bodyPaddingRight: body.style.paddingRight,
+      };
+      html.style.overflow = 'hidden';
+      html.style.overscrollBehavior = 'none';
+      body.style.overflow = 'hidden';
+      body.style.overscrollBehavior = 'none';
+      body.style.position = 'fixed';
+      body.style.top = `-${lockedScrollY}px`;
+      body.style.left = '0';
+      body.style.right = '0';
+      body.style.width = '100%';
+      if (scrollbarWidth > 0) {
+        body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+    }
+
+    activeSheetLocks += 1;
+
+    return () => {
+      activeSheetLocks = Math.max(0, activeSheetLocks - 1);
+      if (activeSheetLocks === 0 && savedScrollStyles) {
+        const prev = savedScrollStyles;
+        savedScrollStyles = null;
+        html.style.overflow = prev.htmlOverflow;
+        html.style.overscrollBehavior = prev.htmlOverscroll;
+        body.style.overflow = prev.bodyOverflow;
+        body.style.overscrollBehavior = prev.bodyOverscroll;
+        body.style.position = prev.bodyPosition;
+        body.style.top = prev.bodyTop;
+        body.style.left = prev.bodyLeft;
+        body.style.right = prev.bodyRight;
+        body.style.width = prev.bodyWidth;
+        body.style.paddingRight = prev.bodyPaddingRight;
+        window.scrollTo(0, lockedScrollY);
+      }
+    };
+  }, []);
+}
+
 /**
  * Reusable spring bottom sheet wrapper.
  */
@@ -191,37 +267,41 @@ export const SheetBackdrop: React.FC<{
   children: React.ReactNode;
   maxWidth?: string;
   align?: 'bottom' | 'center';
-}> = ({ onClose, children, maxWidth = 'max-w-xl', align = 'bottom' }) => (
-  <motion.div
-    initial={{ opacity: 0 }}
-    animate={{ opacity: 1 }}
-    exit={{ opacity: 0 }}
-    transition={{ duration: 0.18 }}
-    onClick={onClose}
-    className={`fixed inset-0 z-50 flex justify-center bg-black/60 backdrop-blur-sm ${
-      align === 'center' ? 'items-end sm:items-center sm:p-4' : 'items-end'
-    }`}
-  >
+}> = ({ onClose, children, maxWidth = 'max-w-xl', align = 'bottom' }) => {
+  useBodyScrollLock();
+
+  return (
     <motion.div
-      initial={{ y: align === 'center' ? 36 : '100%', opacity: 0.85, scale: align === 'center' ? 0.97 : 1 }}
-      animate={{ y: 0, opacity: 1, scale: 1 }}
-      exit={{ y: align === 'center' ? 24 : '100%', opacity: 0.5, scale: align === 'center' ? 0.97 : 1 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-      onClick={(e) => e.stopPropagation()}
-      role="dialog"
-      aria-modal="true"
-      className={`w-full ${maxWidth} max-h-[92vh] bg-[var(--surface)] border border-[var(--border-strong)] shadow-2xl flex flex-col safe-bottom ${
-        align === 'center' ? 'rounded-t-3xl sm:rounded-3xl' : 'rounded-t-3xl border-b-0'
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      onClick={onClose}
+      className={`fixed inset-0 z-50 flex justify-center bg-black/60 backdrop-blur-sm overscroll-none ${
+        align === 'center' ? 'items-end sm:items-center sm:p-4' : 'items-end'
       }`}
     >
-      {/* Subtle grab handle on mobile */}
-      <div className={`pt-2.5 pb-1 flex justify-center ${align === 'center' ? 'sm:hidden' : ''}`}>
-        <div className="w-10 h-1 rounded-full bg-[var(--border-strong)]" />
-      </div>
-      {children}
+      <motion.div
+        initial={{ y: align === 'center' ? 36 : '100%', opacity: 0.85, scale: align === 'center' ? 0.97 : 1 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        exit={{ y: align === 'center' ? 24 : '100%', opacity: 0.5, scale: align === 'center' ? 0.97 : 1 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        className={`w-full ${maxWidth} max-h-[92vh] bg-[var(--surface)] border border-[var(--border-strong)] shadow-2xl flex flex-col safe-bottom overscroll-contain ${
+          align === 'center' ? 'rounded-t-3xl sm:rounded-3xl' : 'rounded-t-3xl border-b-0'
+        }`}
+      >
+        {/* Subtle grab handle on mobile */}
+        <div className={`pt-2.5 pb-1 flex justify-center ${align === 'center' ? 'sm:hidden' : ''}`}>
+          <div className="w-10 h-1 rounded-full bg-[var(--border-strong)]" />
+        </div>
+        {children}
+      </motion.div>
     </motion.div>
-  </motion.div>
-);
+  );
+};
 
 /**
  * Reusable Switch component (shadcn/ui inspired).

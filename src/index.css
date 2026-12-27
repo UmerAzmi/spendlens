@@ -189,6 +189,13 @@ body,
   scrollbar-width: none;
 }
 
+/* Prevent scroll chaining from any modal/sheet inner scroller to the background list */
+[role="dialog"] .overflow-y-auto,
+[role="dialog"] .overflow-x-auto {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Comfortable font sizing on mobile inputs to prevent iOS Safari auto-zoom */
 @media (max-width: 639px) {
   input[type="text"],
