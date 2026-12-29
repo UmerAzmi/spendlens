@@ -200,6 +200,22 @@ export interface ImportedFileSummary {
   dateRange?: { from: string; to: string };
 }
 
+export type ReminderDirection = 'receive' | 'pay';
+
+export type ReminderStatus = 'open' | 'settled';
+
+export interface ReminderItem {
+  id: string;
+  personName: string;
+  direction: ReminderDirection; // 'receive' = take from person, 'pay' = give to person
+  amount: number; // always positive
+  note?: string;
+  dueDate?: string; // YYYY-MM-DD (optional)
+  status: ReminderStatus;
+  createdAt: string;
+  settledAt?: string;
+}
+
 export interface SessionState {
   schemaVersion: number;
   updatedAt: string;
@@ -214,6 +230,7 @@ export interface SessionState {
   myNames: string[];
   focusRange?: DateRangeFilter;
   paidForPresets?: string[];
+  reminders?: ReminderItem[]; // standalone IOU notes, never added to any totals
   parserVersion?: number; // bumped when parser fixes require suggesting a quick PDF refresh
 }
 

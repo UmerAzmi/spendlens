@@ -20,6 +20,7 @@ export function createEmptySession(): SessionState {
     myNames: [],
     focusRange: { preset: 'all' },
     paidForPresets: [],
+    reminders: [],
   };
 }
 
@@ -47,7 +48,11 @@ export async function loadSessionFromDb(): Promise<SessionState> {
       getReq.onsuccess = () => {
         const val = getReq.result as SessionState | undefined;
         if (val && Array.isArray(val.transactions)) {
-          resolve({ ...createEmptySession(), ...val });
+          resolve({
+            ...createEmptySession(),
+            ...val,
+            reminders: Array.isArray(val.reminders) ? val.reminders : [],
+          });
         } else {
           resolve(createEmptySession());
         }

@@ -15,6 +15,9 @@ import {
   CheckCircle2,
   CreditCard,
   Smartphone,
+  StickyNote,
+  ArrowDownLeft,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   Bar,
@@ -25,7 +28,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { DateRangeFilter, Transaction } from '../types';
+import type { DateRangeFilter, ReminderItem, Transaction } from '../types';
 import {
   computeDateRangeBounds,
   formatINR,
@@ -40,10 +43,11 @@ import { useTheme } from '../lib/theme';
 
 interface DashboardPageProps {
   transactions: Transaction[];
+  reminders: ReminderItem[];
   focusRange: DateRangeFilter;
   onChangeFocusRange: (r: DateRangeFilter) => void;
   onJumpToLedger: (filter: { account?: string; tag?: string; category?: string; review?: boolean; paidFor?: string }) => void;
-  onJumpToPeople: (personName?: string) => void;
+  onJumpToPeople: (personName?: string, pendingOnly?: boolean) => void;
   onJumpToImport: () => void;
   onLoadSessionJson: (file: File) => void;
   onEditTx: (tx: Transaction) => void;
@@ -67,6 +71,7 @@ const QUICK_AVATAR_BG = [
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   transactions,
+  reminders,
   focusRange,
   onChangeFocusRange,
   onJumpToLedger,
@@ -77,6 +82,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 }) => {
   const { isDark } = useTheme();
   const quickSessionInputRef = useRef<HTMLInputElement>(null);
+
+  const openReminders = useMemo(
+    () =>
+      reminders
+        .filter((r) => r.status === 'open')
+        .sort((a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99') || b.createdAt.localeCompare(a.createdAt)),
+    [reminders]
+  );
 
   // Anchor relative presets (3m/6m/current) on latest imported transaction date if older
   const latestDate = useMemo(() => {
@@ -329,6 +342,53 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </motion.div>
         </div>
 
+        {/* Standalone Pending Notes (shown even before importing statements; never added to totals) */}
+        {openReminders.length > 0 && (
+          <div className="relative z-10 surface-card rounded-2xl p-4 mt-8 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <StickyNote className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="text-sm font-bold text-[var(--ink)]">Pending Notes ({openReminders.length})</span>
+                <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[9.5px] font-semibold text-[var(--ink-muted)] shrink-0">
+                  Not in totals
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onJumpToPeople(undefined, true)}
+                className="text-xs font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer shrink-0"
+              >
+                Manage
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {openReminders.slice(0, 3).map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => onJumpToPeople(undefined, true)}
+                  className="text-left surface-muted rounded-xl px-3 py-2 flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[var(--ink)] truncate">{r.personName}</div>
+                    <div className="text-[10.5px] text-[var(--ink-muted)] truncate">
+                      {r.direction === 'receive' ? 'To receive' : 'To pay'}
+                      {r.dueDate ? ` · By ${r.dueDate}` : ''}
+                    </div>
+                  </div>
+                  <span
+                    className={`text-xs font-extrabold tabular-nums shrink-0 ${
+                      r.direction === 'receive' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    {formatINR(r.amount)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Crisp 3-Column Feature Strip */}
         <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-3 mt-10 pt-8 border-t border-[var(--border)]">
           {[
@@ -537,6 +597,75 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
       )}
       </div>
+
+      {/* Standalone Pending Notes Card (never added to any totals) */}
+      {openReminders.length > 0 && (
+        <div className="surface-card rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <StickyNote className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="text-sm font-bold text-[var(--ink)]">Pending Notes ({openReminders.length})</span>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[9.5px] font-semibold text-[var(--ink-muted)] shrink-0">
+                Not in totals
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onJumpToPeople(undefined, true)}
+              className="text-xs font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer shrink-0"
+            >
+              View all
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {openReminders.slice(0, 3).map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => onJumpToPeople(undefined, true)}
+                className="text-left surface-muted rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:border-[var(--border-strong)] transition"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold ${
+                        r.direction === 'receive'
+                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      {r.direction === 'receive' ? (
+                        <ArrowDownLeft className="w-2.5 h-2.5" />
+                      ) : (
+                        <ArrowUpRight className="w-2.5 h-2.5" />
+                      )}
+                      {r.direction === 'receive' ? 'Take' : 'Give'}
+                    </span>
+                    <span className="text-xs font-bold text-[var(--ink)] truncate">{r.personName}</span>
+                  </div>
+                  {(r.note || r.dueDate) && (
+                    <div className="text-[10.5px] text-[var(--ink-muted)] truncate mt-0.5">
+                      {[r.note, r.dueDate ? `By ${r.dueDate}` : ''].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                </div>
+                <span
+                  className={`text-xs font-extrabold tabular-nums shrink-0 ${
+                    r.direction === 'receive' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {formatINR(r.amount)}
+                </span>
+              </button>
+            ))}
+          </div>
+          {openReminders.length > 3 && (
+            <div className="text-[11px] text-[var(--ink-muted)] px-0.5">
+              +{openReminders.length - 3} more in People
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Quick People Row */}
       {topPeople.length > 0 && (

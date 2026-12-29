@@ -1,7 +1,7 @@
 import React from 'react';
-import { X, Unlink, UserCheck } from 'lucide-react';
-import type { PersonGroup, Transaction } from '../types';
-import { formatINR } from '../lib/utils';
+import { X, Unlink, UserCheck, Plus, CheckCircle2, ArrowDownLeft, ArrowUpRight, StickyNote } from 'lucide-react';
+import type { PersonGroup, ReminderItem, Transaction } from '../types';
+import { formatINR, normalizeNameKey } from '../lib/utils';
 import { TxCard } from './TxCard';
 import { SheetBackdrop } from './ui/primitives';
 
@@ -10,11 +10,15 @@ interface PersonDetailSheetProps {
   transactions: Transaction[];
   paidForCount?: number;
   personGroup?: PersonGroup;
+  reminders?: ReminderItem[];
   onClose: () => void;
   onEditTx: (tx: Transaction) => void;
   onUnmergeAlias: (groupId: string, alias: string) => void;
   onSplitGroup: (groupId: string) => void;
   onToggleSelf: (displayName: string, aliases: string[], currentlySelf: boolean) => void;
+  onAddReminder?: (personName: string) => void;
+  onEditReminder?: (item: ReminderItem) => void;
+  onToggleReminderSettled?: (id: string) => void;
 }
 
 export const PersonDetailSheet: React.FC<PersonDetailSheetProps> = ({
@@ -22,11 +26,15 @@ export const PersonDetailSheet: React.FC<PersonDetailSheetProps> = ({
   transactions,
   paidForCount = 0,
   personGroup,
+  reminders = [],
   onClose,
   onEditTx,
   onUnmergeAlias,
   onSplitGroup,
   onToggleSelf,
+  onAddReminder,
+  onEditReminder,
+  onToggleReminderSettled,
 }) => {
   const sent = transactions.filter((t) => t.direction === 'debit').reduce((s, t) => s + t.amount, 0);
   const received = transactions.filter((t) => t.direction === 'credit').reduce((s, t) => s + t.amount, 0);
@@ -38,6 +46,13 @@ export const PersonDetailSheet: React.FC<PersonDetailSheetProps> = ({
   const uniqueAliases = personGroup
     ? personGroup.aliases
     : Array.from(new Set(transactions.map((t) => t.canonicalRawName)));
+
+  const matchKeys = new Set(
+    [displayName, ...uniqueAliases].map((n) => normalizeNameKey(n)).filter(Boolean)
+  );
+  const personReminders = reminders.filter(
+    (r) => r.status === 'open' && matchKeys.has(normalizeNameKey(r.personName))
+  );
 
   return (
     <SheetBackdrop onClose={onClose}>
@@ -138,6 +153,73 @@ export const PersonDetailSheet: React.FC<PersonDetailSheetProps> = ({
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {onAddReminder && (
+          <div className="surface-muted rounded-2xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <StickyNote className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="text-xs font-bold text-[var(--ink)] truncate">
+                  Pending Notes
+                </span>
+                <span className="px-1.5 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[9.5px] font-semibold text-[var(--ink-muted)] shrink-0">
+                  Not in totals
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onAddReminder(displayName)}
+                className="shrink-0 px-2.5 py-1 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer hover:border-emerald-500/40"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add note</span>
+              </button>
+            </div>
+            {personReminders.length > 0 && (
+              <div className="space-y-1.5">
+                {personReminders.map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onEditReminder?.(r)}
+                      className="min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]">
+                        {r.direction === 'receive' ? (
+                          <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400">
+                            <ArrowDownLeft className="w-3.5 h-3.5" />
+                            Take {formatINR(r.amount)}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-400">
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                            Give {formatINR(r.amount)}
+                          </span>
+                        )}
+                      </div>
+                      {(r.note || r.dueDate) && (
+                        <div className="text-[10.5px] text-[var(--ink-muted)] truncate mt-0.5">
+                          {[r.note, r.dueDate ? `By ${r.dueDate}` : ''].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleReminderSettled?.(r.id)}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer hover:bg-emerald-500/20"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Done</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

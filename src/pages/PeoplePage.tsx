@@ -13,8 +13,17 @@ import {
   UserCheck,
   Sparkles,
   Eye,
+  Plus,
+  StickyNote,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  RotateCcw,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import type { PersonGroup, Transaction } from '../types';
+import type { PersonGroup, ReminderItem, Transaction } from '../types';
 import { findSuggestedMerges, resolvePersonDisplayName, type SuggestedMerge } from '../lib/reconciler';
 import { formatINR, normalizeNameKey } from '../lib/utils';
 import { PersonDetailSheet } from '../components/PersonDetailSheet';
@@ -24,13 +33,20 @@ import { SegmentedControl } from '../components/ui/primitives';
 interface PeoplePageProps {
   transactions: Transaction[];
   personGroups: PersonGroup[];
+  reminders: ReminderItem[];
   initialPersonName?: string | null;
   onClearInitialPerson?: () => void;
+  initialPendingOnly?: boolean;
+  onClearInitialPending?: () => void;
   onEditTx: (tx: Transaction) => void;
   onMergePeople: (displayName: string, aliases: string[]) => void;
   onUnmergeAlias: (groupId: string, alias: string) => void;
   onSplitGroup: (groupId: string) => void;
   onToggleSelf: (displayName: string, aliases: string[], currentlySelf: boolean) => void;
+  onAddReminder: (personName?: string) => void;
+  onEditReminder: (item: ReminderItem) => void;
+  onToggleReminderSettled: (id: string) => void;
+  onDeleteReminder: (id: string) => void;
 }
 
 interface PersonRow {
@@ -51,18 +67,27 @@ interface PersonRow {
 export const PeoplePage: React.FC<PeoplePageProps> = ({
   transactions,
   personGroups,
+  reminders,
   initialPersonName,
   onClearInitialPerson,
+  initialPendingOnly,
+  onClearInitialPending,
   onEditTx,
   onMergePeople,
   onUnmergeAlias,
   onSplitGroup,
   onToggleSelf,
+  onAddReminder,
+  onEditReminder,
+  onToggleReminderSettled,
+  onDeleteReminder,
 }) => {
   const [search, setSearch] = useState('');
   const [sortMode, setSortMode] = useState<'az' | 'za' | 'count' | 'amount'>('az');
   const [selfOnly, setSelfOnly] = useState(false);
   const [lentOnly, setLentOnly] = useState(false);
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [showSettled, setShowSettled] = useState(false);
   const [mergeMode, setMergeMode] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [showMergeSheet, setShowMergeSheet] = useState(false);
@@ -76,6 +101,36 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
       onClearInitialPerson?.();
     }
   }, [initialPersonName, onClearInitialPerson]);
+
+  useEffect(() => {
+    if (initialPendingOnly) {
+      setPendingOnly(true);
+      setSelfOnly(false);
+      setLentOnly(false);
+      onClearInitialPending?.();
+    }
+  }, [initialPendingOnly, onClearInitialPending]);
+
+  const openReminders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return reminders
+      .filter((r) => r.status === 'open')
+      .filter((r) => (!q ? true : `${r.personName} ${r.note || ''}`.toLowerCase().includes(q)))
+      .sort((a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99') || b.createdAt.localeCompare(a.createdAt));
+  }, [reminders, search]);
+
+  const settledReminders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return reminders
+      .filter((r) => r.status === 'settled')
+      .filter((r) => (!q ? true : `${r.personName} ${r.note || ''}`.toLowerCase().includes(q)))
+      .sort((a, b) => (b.settledAt || b.createdAt).localeCompare(a.settledAt || a.createdAt));
+  }, [reminders, search]);
+
+  const totalOpenReminderCount = useMemo(
+    () => reminders.filter((r) => r.status === 'open').length,
+    [reminders]
+  );
 
   const suggestedMerges = useMemo(
     () => findSuggestedMerges(transactions, personGroups, dismissedSuggestions),
@@ -219,6 +274,15 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
         <motion.button
           type="button"
           whileTap={{ scale: 0.94 }}
+          onClick={() => onAddReminder()}
+          className="shrink-0 px-3 py-2.5 rounded-2xl btn-primary text-xs font-bold flex items-center gap-1 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add</span>
+        </motion.button>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
           onClick={() => {
             setMergeMode((m) => !m);
             setSelectedKeys([]);
@@ -249,9 +313,29 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
         />
         <button
           type="button"
-          onClick={() => setSelfOnly((v) => !v)}
+          onClick={() => setPendingOnly((v) => !v)}
+          className={`shrink-0 px-3 py-2 rounded-2xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition ${
+            pendingOnly
+              ? 'accent-chip'
+              : 'surface-card text-[var(--ink-secondary)]'
+          }`}
+        >
+          <StickyNote className="w-3.5 h-3.5" />
+          <span>Pending</span>
+          {totalOpenReminderCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold leading-none tabular-nums">
+              {totalOpenReminderCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPendingOnly(false);
+            setSelfOnly((v) => !v);
+          }}
           className={`shrink-0 px-3 py-2 rounded-2xl border text-xs font-semibold flex items-center gap-1 cursor-pointer transition ${
-            selfOnly
+            selfOnly && !pendingOnly
               ? 'accent-chip'
               : 'surface-card text-[var(--ink-secondary)]'
           }`}
@@ -261,9 +345,12 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setLentOnly((v) => !v)}
+          onClick={() => {
+            setPendingOnly(false);
+            setLentOnly((v) => !v);
+          }}
           className={`shrink-0 px-3 py-2 rounded-2xl border text-xs font-semibold cursor-pointer transition ${
-            lentOnly
+            lentOnly && !pendingOnly
               ? 'bg-amber-500/15 border-amber-500 text-amber-800 dark:text-amber-200'
               : 'surface-card text-[var(--ink-secondary)]'
           }`}
@@ -271,6 +358,146 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
           Lent
         </button>
       </div>
+
+      {/* Standalone To Settle Reminders (never added to any totals) */}
+      {!mergeMode && !comparePair && (openReminders.length > 0 || pendingOnly || settledReminders.length > 0) && (
+        <div className="surface-card rounded-2xl p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <StickyNote className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="text-xs font-extrabold text-[var(--ink)]">
+                To Settle ({openReminders.length})
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[9.5px] font-semibold text-[var(--ink-muted)] shrink-0">
+                Not in totals
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onAddReminder()}
+              className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-0.5 shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add</span>
+            </button>
+          </div>
+
+          {openReminders.length === 0 ? (
+            <div className="surface-muted rounded-xl py-5 px-3 text-center text-xs text-[var(--ink-muted)]">
+              No pending notes yet. Tap <b className="text-[var(--ink)]">Add</b> to jot down who to receive from or pay.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {openReminders.map((r) => (
+                <div
+                  key={r.id}
+                  className="surface-muted rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onEditReminder(r)}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                          r.direction === 'receive'
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                        }`}
+                      >
+                        {r.direction === 'receive' ? (
+                          <ArrowDownLeft className="w-3 h-3" />
+                        ) : (
+                          <ArrowUpRight className="w-3 h-3" />
+                        )}
+                        {r.direction === 'receive' ? 'Take' : 'Give'}
+                      </span>
+                      <span className="text-[13px] font-bold text-[var(--ink)] truncate">
+                        {r.personName}
+                      </span>
+                    </div>
+                    {(r.note || r.dueDate) && (
+                      <div className="text-[10.5px] text-[var(--ink-muted)] truncate mt-1">
+                        {[r.note, r.dueDate ? `By ${r.dueDate}` : ''].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-[13px] font-extrabold tabular-nums ${
+                        r.direction === 'receive'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {formatINR(r.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onToggleReminderSettled(r.id)}
+                      aria-label="Mark settled"
+                      className="p-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-emerald-600 dark:text-emerald-400 hover:border-emerald-500/50 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {settledReminders.length > 0 && (
+            <div className="pt-1 border-t border-[var(--border)]">
+              <button
+                type="button"
+                onClick={() => setShowSettled((v) => !v)}
+                className="w-full flex items-center justify-between text-[11px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] py-1 cursor-pointer"
+              >
+                <span>Settled ({settledReminders.length})</span>
+                {showSettled ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {showSettled && (
+                <div className="space-y-1.5 pt-1.5">
+                  {settledReminders.map((r) => (
+                    <div
+                      key={r.id}
+                      className="px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-between gap-2 opacity-80"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-[var(--ink-secondary)] line-through truncate">
+                          {r.direction === 'receive' ? 'Take' : 'Give'} {formatINR(r.amount)} · {r.personName}
+                        </div>
+                        {r.note && (
+                          <div className="text-[10.5px] text-[var(--ink-muted)] truncate">{r.note}</div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onToggleReminderSettled(r.id)}
+                          aria-label="Reopen note"
+                          className="p-1.5 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteReminder(r.id)}
+                          aria-label="Delete note"
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Merge Action Banner */}
       <AnimatePresence>
@@ -300,7 +527,7 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
       </AnimatePresence>
 
       {/* Smart Suggested Merges Banner (tap to compare both names before merging!) */}
-      {!mergeMode && !comparePair && suggestedMerges.length > 0 && (
+      {!pendingOnly && !mergeMode && !comparePair && suggestedMerges.length > 0 && (
         <div className="surface-card rounded-2xl p-3.5 space-y-2.5 border-emerald-500/25">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -352,7 +579,7 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
       )}
 
       {/* Active Compare Pair Banner */}
-      {comparePair && (
+      {!pendingOnly && comparePair && (
         <div className="p-3 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0 flex-1 text-xs">
             <div className="font-bold text-emerald-900 dark:text-emerald-100 truncate">
@@ -384,6 +611,8 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
         </div>
       )}
 
+      {!pendingOnly && (
+        <>
       <div className="text-[11px] font-medium text-[var(--ink-muted)] px-1">
         {filtered.length} {filtered.length === 1 ? 'person / shop' : 'people & shops'}
         {sortMode === 'az' ? ' • Alphabetical order puts similar names next to each other' : ''}
@@ -466,6 +695,8 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
           })
         )}
       </div>
+        </>
+      )}
 
       <AnimatePresence>
         {activePerson && (
@@ -474,6 +705,7 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
             transactions={activePerson.transactions}
             paidForCount={activePerson.paidForCount}
             personGroup={activePerson.group}
+            reminders={reminders}
             onClose={() => setActivePersonKey(null)}
             onEditTx={(tx) => onEditTx(tx)}
             onUnmergeAlias={onUnmergeAlias}
@@ -482,6 +714,9 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
               setActivePersonKey(null);
             }}
             onToggleSelf={onToggleSelf}
+            onAddReminder={(name) => onAddReminder(name)}
+            onEditReminder={onEditReminder}
+            onToggleReminderSettled={onToggleReminderSettled}
           />
         )}
       </AnimatePresence>

@@ -11,6 +11,8 @@ import type {
   PendingGenericImport,
   PersonGroup,
   RawTransaction,
+  ReminderDirection,
+  ReminderItem,
   SessionState,
   SourceType,
   Transaction,
@@ -23,6 +25,7 @@ import { PdfPasswordError } from './lib/pdfReader';
 import { hashId, normalizeNameKey } from './lib/utils';
 import { BottomNav, SidebarNav, type TabKey } from './components/BottomNav';
 import { TxEditSheet } from './components/TxEditSheet';
+import { ReminderSheet } from './components/ReminderSheet';
 import { PasswordPromptSheet } from './components/PasswordPromptSheet';
 import { GenericMapperModal } from './components/GenericMapperModal';
 import { ThemeToggle } from './components/ui/ThemeToggle';
@@ -64,6 +67,11 @@ export function App() {
   const [paidForFilter, setPaidForFilter] = useState('');
   const [reviewOnly, setReviewOnly] = useState(false);
   const [initialPersonName, setInitialPersonName] = useState<string | null>(null);
+  const [initialPendingOnly, setInitialPendingOnly] = useState(false);
+  const [reminderModal, setReminderModal] = useState<{
+    existing?: ReminderItem | null;
+    initialPersonName?: string;
+  } | null>(null);
 
   // Multi-file password queue with clear per-file progress & feedback
   const [pwdQueue, setPwdQueue] = useState<PasswordQueueState>({
@@ -140,7 +148,8 @@ export function App() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const subPromise = CapApp.addListener('backButton', ({ canGoBack }) => {
-      if (editingTx) setEditingTx(null);
+      if (reminderModal) setReminderModal(null);
+      else if (editingTx) setEditingTx(null);
       else if (pwdQueue.items.length > 0) skipCurrentPasswordFile();
       else if (pendingGeneric) setPendingGeneric(null);
       else if (tab !== 'home') setTab('home');
@@ -149,13 +158,14 @@ export function App() {
     return () => {
       subPromise.then((sub) => sub.remove()).catch(() => {});
     };
-  }, [editingTx, pwdQueue.items.length, pendingGeneric, tab]);
+  }, [reminderModal, editingTx, pwdQueue.items.length, pendingGeneric, tab]);
 
   // Desktop keyboard shortcuts: 1-5 jump tabs, Escape closes active sheet/modal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (editingTx) setEditingTx(null);
+        if (reminderModal) setReminderModal(null);
+        else if (editingTx) setEditingTx(null);
         else if (pwdQueue.items.length > 0) skipCurrentPasswordFile();
         else if (pendingGeneric) setPendingGeneric(null);
         return;
@@ -171,7 +181,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingTx, pwdQueue.items.length, pendingGeneric]);
+  }, [reminderModal, editingTx, pwdQueue.items.length, pendingGeneric]);
 
   const focusRange: DateRangeFilter = session.focusRange || { preset: 'all' };
 
@@ -608,7 +618,11 @@ export function App() {
         return;
       }
       // Run reconciliation on loaded rawTransactions so older v1.1 sessions get cleaned SBI names automatically!
-      const merged = { ...createEmptySession(), ...parsed };
+      const merged: SessionState = {
+        ...createEmptySession(),
+        ...parsed,
+        reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
+      };
       let loadedCount = merged.transactions.length;
       if (merged.rawTransactions.length > 0) {
         const rec = reconcileTransactions({
@@ -663,6 +677,82 @@ export function App() {
     showToast(`Restored "${row.rawName || 'Unnamed'}"`, 'success');
   };
 
+  const handleSaveReminder = (data: {
+    id?: string;
+    personName: string;
+    direction: ReminderDirection;
+    amount: number;
+    note?: string;
+    dueDate?: string;
+  }) => {
+    setSession((prev) => {
+      const list = prev.reminders || [];
+      if (data.id) {
+        return {
+          ...prev,
+          updatedAt: new Date().toISOString(),
+          reminders: list.map((r) =>
+            r.id === data.id
+              ? {
+                  ...r,
+                  personName: data.personName,
+                  direction: data.direction,
+                  amount: data.amount,
+                  note: data.note,
+                  dueDate: data.dueDate,
+                }
+              : r
+          ),
+        };
+      }
+      const nextItem: ReminderItem = {
+        id: `rem_${hashId(data.personName + data.amount + Date.now())}`,
+        personName: data.personName,
+        direction: data.direction,
+        amount: data.amount,
+        note: data.note,
+        dueDate: data.dueDate,
+        status: 'open',
+        createdAt: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        reminders: [nextItem, ...list],
+      };
+    });
+    setReminderModal(null);
+    showToast(data.id ? 'Note updated' : 'Reminder added (not in totals)', 'success');
+  };
+
+  const handleToggleReminderSettled = (id: string) => {
+    let becameSettled = false;
+    setSession((prev) => ({
+      ...prev,
+      updatedAt: new Date().toISOString(),
+      reminders: (prev.reminders || []).map((r) => {
+        if (r.id !== id) return r;
+        becameSettled = r.status === 'open';
+        return {
+          ...r,
+          status: becameSettled ? 'settled' : 'open',
+          settledAt: becameSettled ? new Date().toISOString() : undefined,
+        };
+      }),
+    }));
+    showToast(becameSettled ? 'Marked as settled' : 'Moved back to pending', 'info');
+  };
+
+  const handleDeleteReminder = (id: string) => {
+    setSession((prev) => ({
+      ...prev,
+      updatedAt: new Date().toISOString(),
+      reminders: (prev.reminders || []).filter((r) => r.id !== id),
+    }));
+    setReminderModal(null);
+    showToast('Reminder deleted', 'info');
+  };
+
   const handleClearAll = async () => {
     await clearSessionDb();
     setSession(createEmptySession());
@@ -672,8 +762,20 @@ export function App() {
     setCategoryFilter('');
     setPaidForFilter('');
     setReviewOnly(false);
+    setReminderModal(null);
     showToast('All local data cleared.', 'info');
   };
+
+  const reminderSuggestedNames = Array.from(
+    new Set([
+      ...session.transactions.map((t) => t.displayName),
+      ...session.transactions.map((t) => t.paidFor || ''),
+      ...(session.reminders || []).map((r) => r.personName),
+    ])
+  )
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
 
   const reviewCount = session.transactions.filter((t) => t.needsReview).length;
 
@@ -736,6 +838,7 @@ export function App() {
             {tab === 'home' && (
               <DashboardPage
                 transactions={session.transactions}
+                reminders={session.reminders || []}
                 focusRange={focusRange}
                 onChangeFocusRange={setFocusRange}
                 onJumpToLedger={(f) => {
@@ -746,8 +849,9 @@ export function App() {
                   setReviewOnly(Boolean(f.review));
                   setTab('ledger');
                 }}
-                onJumpToPeople={(personName) => {
+                onJumpToPeople={(personName, pendingOnly) => {
                   setInitialPersonName(personName || null);
+                  setInitialPendingOnly(Boolean(pendingOnly));
                   setTab('people');
                 }}
                 onJumpToImport={() => setTab('import')}
@@ -779,13 +883,20 @@ export function App() {
               <PeoplePage
                 transactions={session.transactions}
                 personGroups={session.personGroups}
+                reminders={session.reminders || []}
                 initialPersonName={initialPersonName}
                 onClearInitialPerson={() => setInitialPersonName(null)}
+                initialPendingOnly={initialPendingOnly}
+                onClearInitialPending={() => setInitialPendingOnly(false)}
                 onEditTx={setEditingTx}
                 onMergePeople={handleMergePeople}
                 onUnmergeAlias={handleUnmergeAlias}
                 onSplitGroup={handleSplitGroup}
                 onToggleSelf={handleToggleSelf}
+                onAddReminder={(personName) => setReminderModal({ existing: null, initialPersonName: personName })}
+                onEditReminder={(item) => setReminderModal({ existing: item })}
+                onToggleReminderSettled={handleToggleReminderSettled}
+                onDeleteReminder={handleDeleteReminder}
               />
             )}
 
@@ -850,6 +961,19 @@ export function App() {
             paidForPresets={session.paidForPresets || []}
             onClose={() => setEditingTx(null)}
             onSave={handleSaveTxEdit}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {reminderModal && (
+          <ReminderSheet
+            existing={reminderModal.existing}
+            initialPersonName={reminderModal.initialPersonName}
+            suggestedNames={reminderSuggestedNames}
+            onClose={() => setReminderModal(null)}
+            onSave={handleSaveReminder}
+            onDelete={handleDeleteReminder}
           />
         )}
       </AnimatePresence>
